@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mes vlogs</title><link rel="stylesheet" href="/style.css"></head><body><main id="app"></main>
+<script>
+const app=document.getElementById('app');
+const h=(t,p,...k)=>{const e=document.createElement(t);for(const a in p||{})a.startsWith('on')?e.addEventListener(a.slice(2),p[a]):e[a]=p[a];k.flat().forEach(x=>e.append(x));return e};
+const api=async(u,o)=>{const r=await fetch(u,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Erreur');return j};
+let me,eps=[],playing=null;
+async function load(){me=await api('/api/me');if(me.name)eps=await api('/api/episodes');render()}
+function render(){
+  const out=[h('h1',{},'🎬 Mes vlogs')];
+  if(!me.name){
+    const n=h('input',{placeholder:'Ton prénom / nom',maxLength:40}),c=h('input',{placeholder:'Code d’accès'}),err=h('p',{className:'mut'});
+    out.push(h('div',{className:'card'},h('b',{},'Avant d’entrer'),h('p',{className:'mut'},'Dis-moi qui tu es.'),n,me.codeRequired?c:'',err,
+      h('button',{onclick:async()=>{try{await api('/api/join',{method:'POST',body:JSON.stringify({name:n.value,code:c.value})});load()}catch(e){err.textContent=e.message}}},'Entrer')));
+  }else{
+    out.push(h('p',{className:'mut'},'Salut '+me.name+' 👋'));
+    if(!eps.length)out.push(h('p',{className:'mut'},'Aucun épisode pour l’instant.'));
+    eps.forEach(e=>{
+      const c=h('div',{className:'card'},h('b',{},e.title));
+      if(playing&&playing.id===e.id)c.append(h('video',{controls:true,playsInline:true,autoplay:true,src:playing.url}),h('p',{className:'mut'},'Cet épisode est maintenant compté comme vu.'));
+      else if(e.state==='available')c.append(h('div',{},h('button',{onclick:async()=>{if(!confirm('Tu peux regarder cet épisode une seule fois. Lancer ?'))return;try{const r=await api('/api/episodes/'+e.id+'/watch',{method:'POST'});playing={id:e.id,url:r.url};render()}catch(x){alert(x.message);load()}}},'Regarder (1 fois)')));
+      else if(e.state==='requested')c.append(h('p',{className:'mut'},'Demande envoyée, en attente ⏳'));
+      else c.append(h('p',{className:'mut'},'Déjà vu.'),h('button',{className:'g',onclick:async()=>{await api('/api/episodes/'+e.id+'/request',{method:'POST'});playing=null;load()}},'Demander à revoir'));
+      out.push(c);
+    });
+  }
+  app.replaceChildren(...out);
+}
+load();
+</script></body></html>

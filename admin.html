@@ -1,0 +1,39 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Admin · Mes vlogs</title><link rel="stylesheet" href="/style.css"></head><body><main id="app"></main>
+<script>
+const app=document.getElementById('app');
+const h=(t,p,...k)=>{const e=document.createElement(t);for(const a in p||{})a.startsWith('on')?e.addEventListener(a.slice(2),p[a]):e[a]=p[a];k.flat().forEach(x=>e.append(x));return e};
+const api=async(u,o)=>{const r=await fetch(u,o);const j=await r.json().catch(()=>({}));if(r.status===401)return login();if(!r.ok)throw new Error(j.error||'Erreur');return j};
+let st,prog='';
+function login(){
+  const p=h('input',{type:'password',placeholder:'Mot de passe admin'}),err=h('p',{className:'mut'});
+  app.replaceChildren(h('h1',{},'Admin'),h('div',{className:'card'},p,err,h('button',{onclick:async()=>{try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:p.value})});load()}catch(e){err.textContent=e.message}}},'Connexion')));
+}
+async function load(){const s=await api('/api/admin/state');if(s){st=s;render()}}
+function upload(){
+  const t=document.getElementById('t').value.trim(),f=document.getElementById('f').files[0];
+  if(!t||!f)return alert('Ajoute un titre et une vidéo.');
+  const x=new XMLHttpRequest(),ext=f.name.split('.').pop();
+  x.open('POST','/api/admin/episodes?title='+encodeURIComponent(t)+'&ext='+ext);
+  x.upload.onprogress=e=>{prog='Envoi '+Math.round(e.loaded/e.total*100)+' %';render()};
+  x.onload=()=>{prog='';x.status===200?load():alert('Échec : '+x.responseText)};x.onerror=()=>{prog='';alert('Échec de l’envoi')};
+  x.send(f);prog='Envoi 0 %';render();
+}
+function render(){
+  const keepT=(document.getElementById('t')||{}).value||'';
+  const o=[h('h1',{},'🎬 Admin'),h('div',{className:'card'},h('b',{},'Nouvel épisode'),h('input',{id:'t',placeholder:'Titre',value:keepT}),h('input',{id:'f',type:'file',accept:'video/*'}),h('button',{disabled:!!prog,onclick:upload},prog||'Publier'))];
+  o.push(h('h2',{},'Demandes pour revoir ('+st.requests.length+')'));
+  st.requests.forEach(r=>o.push(h('div',{className:'card row'},h('span',{},(r.name||'?')+' · '+r.title),h('button',{onclick:async()=>{await api('/api/admin/grant',{method:'POST',body:JSON.stringify({viewerId:r.viewerId,epId:r.epId})});load()}},'Autoriser'))));
+  o.push(h('h2',{},'Qui a regardé'));
+  st.episodes.forEach(e=>{
+    const c=h('div',{className:'card'},h('b',{},e.title));
+    const w=st.viewers.filter(v=>(v.watches[e.id]||0)>0);
+    c.append(h('div',{className:'mut'},w.length?w.map(v=>v.name+' ×'+v.watches[e.id]).join(', '):'Personne pour l’instant'),
+      h('button',{className:'g',onclick:async()=>{if(confirm('Supprimer « '+e.title+' » ?')){await api('/api/admin/episodes/'+e.id,{method:'DELETE'});load()}}},'Supprimer'));
+    o.push(c);
+  });
+  o.push(h('h2',{},'Inscrits ('+st.viewers.length+')'),h('p',{className:'mut'},st.viewers.map(v=>v.name).join(', ')||'—'));
+  app.replaceChildren(...o);
+}
+load();
+</script></body></html>
